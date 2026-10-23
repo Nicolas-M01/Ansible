@@ -13,10 +13,10 @@ Ansible fonctionne selon une architecture sans agent : aucun agent Ansible spéc
 ### 1) Prérequis
 
 **Machines sur le même réseau**  
-SSH client côté serveur Ansible.  
-SSH serveur côté client.  
+
 
 #### Côté serveur
+***Machine Linux (Debian), GUI inutile***
 * `apt install ansible` : Installer les paquets Ansible  
 * `cd /etc`, `mkdir ansible`  
 * `apt install openssh-client`, `systemctl daemon-reload`, `systemctl enable ssh`, `systemctl start ssh`, `systemctl status ssh` : install et lancement du service SSH client.  
@@ -51,10 +51,60 @@ srv_linux_oracle
 srv_prometheus
 ```
 
+### 3) Définir le compte utilisé pour le bootstrap
+
+Créer le fichier de variables du groupe :
+`sudo nano /etc/ansible/group_vars/srv_linux_oracle.yml`
+
+Ajouter :  
+`ansible_user: nico` : avec le user pour la première fois qui doit avoir des droits sudo.
+
+À ce stade, Ansible se connectera aux serveurs avec le compte existant "nico".  
 
 
 
+### 4) Enregistrer les empreintes SSH des serveurs
+
+Pour éviter d'avoir à se connecter manuellement ( ssh user@ip ) sur chaque serveur pour avoir l'empreinte de chaque machine qui se sotcke dans "~/.ssh/known_hosts", on peut automatiser l'opération avec un script Bash :  
+
+```bash
+#!/bin/bash
+
+# liste des serveurs
+SERVERS=(
+    "SRV01.nico.local"
+    "SRV02.nico.local"
+    "SRV03.nico.local"
+    "SRV04.nico.local"
+    "SRV05.nico.local"
+)
+
+# Boucle pour récupérer l'empreinte de chaque serveur grâce à ssh-keyscan
+for SERVER in "${SERVERS[@]}"; do
+    echo "=== $SERVER ==="
+    ssh-keyscan -H "$SERVER" >> ~/.ssh/known_hosts
+```
 
 
+### 5) Test de la communication Ansible (Ping ansible)
+
+Une fois la machine intégrée dans l'inventaire on doit effectuer un ping Ansible qui sert à vérifier qu'Ansible peut administrer la machine distante.  
+
+`ansible SRV-01.nico.local -i inventory.ini -m ping -e "ansible_user=glpi" -k` : si retour positif, retour en "vert" "SUCCESS".  
+
+>* ansible : lance une commande Ansible ad hoc, c’est-à-dire une commande ponctuelle sans utiliser de playbook.
+
+>* SRV-01.nico.local : hôte cible sur lequel Ansible doit exécuter la commande. Cet hôte doit être présent dans inventory.ini.
+
+>* -i inventory.ini : indique le fichier d’inventaire à utiliser. L’inventaire contient les machines et les groupes de machines administrés par Ansible.
+
+>* -m ping : utilise le module Ansible ping. Il vérifie qu’Ansible peut se connecter à la machine distante et y exécuter un module. Ce n’est pas un ping ICMP classique.
+
+>* -e "ansible_user=glpi" : définit une extra variable et force Ansible à utiliser le compte glpi pour la connexion SSH. Cette option permet notamment d’écraser temporairement un ansible_user=ansible défini dans l’inventaire.
+
+>* -k : équivalent de --ask-pass. Demande interactivement le mot de passe SSH du compte utilisé, ici glpi.
+
+
+![alt text](<Images/Capture d'écran 2026-10-23 165535.png>)
 
 
