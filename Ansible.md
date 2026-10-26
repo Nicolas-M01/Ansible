@@ -5,7 +5,7 @@ Ansible fonctionne selon une architecture sans agent : aucun agent Ansible spéc
 >- WinRM pour l’administration des machines Windows. 
 
 > Les actions à réaliser sont définies dans des playbooks YAML, ce qui permet d’automatiser et de reproduire facilement des opérations telles que la mise à jour des systèmes, la configuration des serveurs, le déploiement de logiciels ou encore l’application de paramètres de sécurité.  
->L’utilisation de comptes dédiés, de clés SSH, de >WinRM en HTTPS et d’Ansible Vault pour protéger les >informations sensibles permet également de sécuriser l’administration à distance.  
+>L’utilisation de comptes dédiés, de clés SSH, de WinRM en HTTPS et d’Ansible Vault pour protéger les informations sensibles permet également de sécuriser l’administration à distance.  
 
 
 
@@ -49,6 +49,10 @@ SRV-PROM
 [linux:children] # crée un groupe parent "linux" qui contient les sous groupes mentionnés dessous (Permet une gestion granulaire)
 srv_linux_oracle
 srv_prometheus
+
+[linux:vars] # tous les serveurs Linux utiliseront par défaut le compte "ansible" pour se connecter 
+ansible_user=ansible 
+
 ```
 
 ### 3) Définir le compte utilisé pour le bootstrap
@@ -65,7 +69,7 @@ Ajouter :
 
 ### 4) Enregistrer les empreintes SSH des serveurs
 
-Pour éviter d'avoir à se connecter manuellement ( ssh user@ip ) sur chaque serveur pour avoir l'empreinte de chaque machine qui se sotcke dans "~/.ssh/known_hosts", on peut automatiser l'opération avec un script Bash :  
+Pour éviter d'avoir à se connecter manuellement ( ssh user@ip ) sur chaque serveur pour avoir l'empreinte de chaque machine qui se sotcke dans "~/.ssh/known_hosts", on peut automatiser l'opération avec un script Bash (ne pas oublier d'attribuer les droits d'exécution du script : chmod +x add_known_hosts.sh) :  
 
 ```bash
 #!/bin/bash
@@ -106,5 +110,86 @@ Une fois la machine intégrée dans l'inventaire on doit effectuer un ping Ansib
 
 
 ![alt text](<Images/Capture d'écran 2026-10-23 165535.png>)
+
+
+
+### 6) Créer compte dédié Ansible
+
+Une fois la communication validée avec le compte de bootstrap, l'objectif est de ne plus utiliser le compte personnel mais d'utiliser un compte dédié : `ansible`  
+
+Créer dossier pour les playbooks : `mkdir playbooks`, puis créer un fichier YAML pour la création de l'utilisateur `nano user_ansible.yml`, explication en commentaires du script :
+
+```yml
+# Vérifier syntaxe : ansible-playbook -i inventory.ini playbooks/user_ansible.yml --syntax-check (attendu : playbook: playbooks/user_ansible.yml)
+# Action : Pour tous les hosts Linux, crée le user "ansible" en adaptant le groupe d'administration selon l'OS (Debian ou Red Hat),
+# puis crée un fichier avec la commande qui permet au user "ansible" de ne pas avoir besoin de taper son mot de passe sudo,
+# puis copie la clé publique du serveur ansible vers les "authorized_keys" du compte ansible
+# pour pouvoir se connecter plus tard en SSH automatiquement avec les clés.
+
+---
+- name: Creation utilisateur (ansible) et configuration SSH
+  hosts: linux
+  become: yes
+
+  tasks:
+
+
+    # ============================================================
+    # CREATION DU COMPTE
+    # ============================================================
+    - name: Creer utilisateur ansible sur Debian
+      ansible.builtin.user:
+        name: ansible
+        shell: /bin/bash
+        groups: sudo
+        append: yes
+        create_home: yes
+        state: present
+      when: ansible_facts['os_family'] == "Debian"
+
+
+    - name: Creer utilisateur ansible sur Oracle Linux
+      ansible.builtin.user:
+        name: ansible
+        shell: /bin/bash
+        groups: wheel
+        append: yes
+        create_home: yes
+        state: present
+      when: ansible_facts['os_family'] == "RedHat"
+
+
+
+    # ============================================================
+    # SUDO SANS MOT DE PASSE
+    # ============================================================
+    - name: Autoriser ansible a utiliser sudo sans mot de passe
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/ansible
+        content: "ansible ALL=(ALL) NOPASSWD: ALL\n"
+        owner: root
+        group: root
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
+
+
+    # ============================================================
+    # CLE SSH
+    # ============================================================
+    - name: Ajouter la cle publique SSH pour ansible
+      ansible.posix.authorized_key:
+        user: ansible
+        state: present
+        key: "{{ lookup('file', '~/.ssh/id_ed25519.pub') }}"
+```
+
+**Résultat :**  
+
+![alt text](<Images/Capture d'écran 2026-10-26 115057.png>)
+> 💡Ici la commande à été mise en place en 2 temps, ce qui justifie les "ok" en vert car elles ont déjà été effectuées. En jaune, les changements.  
+
+
+
+
 
 
