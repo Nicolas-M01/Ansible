@@ -183,12 +183,62 @@ Créer dossier pour les playbooks : `mkdir playbooks`, puis créer un fichier YA
         key: "{{ lookup('file', '~/.ssh/id_ed25519.pub') }}"
 ```
 
-**Résultat :**  
+ #### `✅ Résultat ✅ :`  
 
-![alt text](<Images/Capture d'écran 2026-10-26 115057.png>)
-> 💡Ici la commande à été mise en place en 2 temps, ce qui justifie les "ok" en vert car elles ont déjà été effectuées. En jaune, les changements.  
+![alt text](<Images/Capture d'écran 2026-10-26 144036.png>)
+> 💡Ici la commande a effectué les changements et a évité la création du user adapté pour Oracle Linux, la détection automatique d'OS a fonctionné.  
 
 
+### 7) Mise à jour automatique des paquets Linux
+
+Un playbook est créé pour le update + upgrade sur les serveurs Debian et dérivés dans `playbooks/update_srv_debian.yml` :  
+
+```yml
+---
+# ============================================================
+# MISE A JOUR DES SERVEURS DEBIAN
+# ============================================================
+
+- name: Mise à jour des serveurs Debian
+
+  # Cible tous les serveurs présents dans le groupe [srv_debian]
+  # du fichier inventory.ini
+  hosts: srv_debian
+
+  # Exécute les tâches avec les privilèges root via sudo
+  # Le compte "ansible" possède NOPASSWD, donc pas besoin de -K
+  become: true
+
+  tasks:
+
+    # ============================================================
+    # MISE A JOUR DU CACHE APT
+    # ============================================================
+
+    # Équivalent à : apt update
+    # Actualise la liste des paquets disponibles dans les dépôts
+    - name: Mettre à jour le cache APT
+      ansible.builtin.apt:
+        update_cache: true
+
+
+    # ============================================================
+    # MISE A JOUR DES PAQUETS
+    # ============================================================
+
+    # Met à jour les paquets déjà installés lorsqu'une nouvelle
+    # version est disponible
+    # Équivalent à : apt upgrade
+    - name: Mettre à jour les paquets
+      ansible.builtin.apt:
+        upgrade: yes
+```
+
+La commande est ensuite lancée avec simplement `ansible-playbook -i inventory.ini playbooks/update_srv_debian.yml` : La variable d'environnement définit le compte user "ansible" de manière sytématique, et le filtrage des machines est défini dans "hosts". Les clés asymétriques permettens de ne pas taper `-k`, et le "NOPASSWD" permet de ne pas taper `-K` pour passer root.    
+
+ #### `✅ Résultat ✅ :`  
+
+![alt text](<Images/Capture d'écran 2026-10-26 145639.png>)
 
 
 
