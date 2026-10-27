@@ -183,6 +183,9 @@ Créer dossier pour les playbooks : `mkdir playbooks`, puis créer un fichier YA
         key: "{{ lookup('file', '~/.ssh/id_ed25519.pub') }}"
 ```
 
+> **💡 Commande :  
+`ansible-playbook -l SRV_FQDN -i inventory.ini playbooks/user_ansible.yml -e "ansible_user=user" -k -K`**  
+
  #### `✅ Résultat ✅ :`  
 
 ![alt text](<Images/Capture d'écran 2026-10-26 144036.png>)
