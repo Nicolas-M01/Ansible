@@ -312,3 +312,5 @@ L'objectif est que le compte ansible :
 Une fois la GPO appliquée à l'OU de la machine, retester un ping ansible. Normalement ça doit toujours être en vert !  
 
 
+### 6) Interdire NTLM pour le compte "ansible"
+
