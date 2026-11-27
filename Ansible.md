@@ -6,9 +6,11 @@ Ansible fonctionne selon une architecture sans agent : aucun agent Ansible spéc
 
 > Les actions à réaliser sont définies dans des playbooks YAML, ce qui permet d’automatiser et de reproduire facilement des opérations telles que la mise à jour des systèmes, la configuration des serveurs, le déploiement de logiciels ou encore l’application de paramètres de sécurité.  
 >L’utilisation de comptes dédiés, de clés SSH, de WinRM en HTTPS et d’Ansible Vault pour protéger les informations sensibles permet également de sécuriser l’administration à distance.  
+---
 
 
-
+## LINUX
+---
 
 ### 1) Prérequis
 
@@ -243,6 +245,11 @@ La commande est ensuite lancée avec simplement `ansible-playbook -i inventory.i
 
 ![alt text](<Images/Capture d'écran 2026-10-26 145639.png>)
 
+---
+
+
+## WINDOWS
+---
 
 
 
