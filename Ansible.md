@@ -251,5 +251,64 @@ La commande est ensuite lancée avec simplement `ansible-playbook -i inventory.i
 ## WINDOWS
 ---
 
+Concernant la gestion des équipements Windows, il est possible de les manager par OpenSSH ou WinRM.  
+> 💡 OpenSSH : Idéal pour des labs avec peu de machines.  
+> 💡 WinRM : Idéal entreprise et environnement AD.  
+Ici nous mettons en place un environnement WinRM pour gérer les serveurs Windows Server (et après avec des machines clientes Win 10/11).  
+
+Sur les WIndows server, WinRM est installé et activé par défaut : port 5985 ouvert, ce qui permet de communiquer avec ansible dans notre cas.  
+
+### 1) Préparation du inventory.ini
+Il est nécessaire de préparer les groupes et les variables comme pour la partie linux, dans `inventory.ini`.  
+
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  
+XXXXXXXXXXX Image inventory.ini pour groupes VM windows parents et enfants + variablesXXXXXXXXXXXX  
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  
+
+
+### 2) Utilisateur "ansible" dédié et groupe de sécurité
+
+Création d'un utilisateur dédié "ansible" dans l'AD juste membre du domaine.  
+
+Création d'un groupe de sécurité et y ajouter notre compte "ansible".  
+Cela permet de pouvoir modifier ou ajouter à l'avenir des users sans modifier les GPO...  
+
+
+
+### 3) GPO ajout du groupe de sécu dans les admins locaux de tous les serveurs à contrôler
+
+Créer une GPO pour ajouter notre groupe de sécurité au groupe des administrateurs locaux sur les server Windows à administrer.  
+
+Ici, la GPO à appliquer à l'OU des serveurs à intégrer (Ici j'ai filtré avec un ciblage sur une seule machine de l'OU pour faire mon test) :  
+
+![alt text](<Images/Capture d'écran 2026-11-27 153719.png>)
+
+Cette GPO va ajouter le groupe de sécurité "GG_Ansible_Admins" aux groupes des admin locaux des servers de l'OU (si pas de ciblage par nom DNS).  
+
+
+### 4) Test de conectivité du compte de service en Kerberos
+
+
+Générer un ticket TGT :  
+
+![alt text](<Images/Capture d'écran 2026-11-27 171044.png>)
+
+Le retour est un succès : Ping/Pong  
+
+![alt text](<Images/Capture d'écran 2026-11-27 171026.png>)
+
+
+### 5) GPO de restictions sur le compte de service "ansible"
+
+L'objectif est que le compte ansible :  
+
+- Ne puisse pas ouvrir une session sur le bureau Windows.  
+- Ne puisse pas se connecter en RDP.  
+- Puisse toujours administrer les serveurs via WinRM et Kerberos.  
+
+
+![alt text](<Images/Capture d'écran 2026-11-27 174457.png>)
+
+Une fois la GPO appliquée à l'OU de la machine, retester un ping ansible. Normalement ça doit toujours être en vert !  
 
 
