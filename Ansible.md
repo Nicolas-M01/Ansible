@@ -342,160 +342,78 @@ Une fois la GPO appliquée à l'OU de la machine, retester un ping ansible. Norm
 L'ajout du compte dans le groupe AD "Protected Users" permet de bloquer NTLM et forcer Kerberos, mais il va falloir automatiser et sécuriser tout ça...  
 
 
-#### 1. Objectif
 
-Permettre à Ansible (Linux) de s'authentifier sur des serveurs Windows via **Kerberos, sans saisir de mot de passe**.
+#### 1. Script de génération du ticket Kerberos
 
-**Prérequis :**
-- Compte de service AD : `ansible@DOMAINE.LOCAL`
-- Authentification WinRM/Kerberos fonctionnelle.
-- Outils `kinit` et `ktutil` installés.
-- Compte membre de `Protected Users` (tickets de 4 heures par défaut).
-
-#### 2. Fonctionnement
-
-**Keytab → kinit → TGT → Cache Kerberos → Ansible → TGS → WinRM**
-
-- **Keytab :** contient une clé AES256 dérivée du mot de passe AD et d'un sel (*salt*), et non le mot de passe en clair.
-- **kinit :** utilise le keytab pour obtenir un TGT auprès du KDC.
-- **TGT :** permet de demander des tickets de service (TGS).
-- **TGS :** permet de s'authentifier auprès d'un service Windows.
-- **KRB5CCNAME :** indique l'emplacement du cache contenant les tickets Kerberos.
-
-#### 3. Récupérer les informations Kerberos
-
-Sur le contrôleur de domaine, récupérer le KVNO :
-
-```powershell
-Get-ADUser ansible -Properties msDS-KeyVersionNumber | Select-Object SamAccountName, msDS-KeyVersionNumber
-```
-
-Sur Linux, récupérer le salt :
-
-```bash
-KRB5_TRACE=/dev/stderr kinit ansible@DOMAINE.LOCAL
-```
-
-Rechercher `Selected etype info` dans la trace.
-
-Vérifier le chiffrement :
-
-```bash
-klist -e
-```
-
-#### 4. Créer le keytab
-
-Créer un répertoire privé :
-
-```bash
-sudo install -d -m 700 -o admin-ansible -g admin-ansible /etc/ansible/kerberos
-```
-
-Avec l'utilisateur `admin-ansible` :
-
-```bash
-ktutil
-```
-
-Dans `ktutil` :
-
-```text
-addent -password -p ansible@DOMAINE.LOCAL -k 2 -e aes256-cts-hmac-sha1-96 -s DOMAINE.LOCALansible
-list
-wkt /etc/ansible/kerberos/ansible.keytab
-quit
-```
-
-**Attention :** adapter le KVNO (`-k`) et le salt (`-s`) aux valeurs réellement récupérées. Le mot de passe AD sera demandé lors de `addent`.
-
-Sécuriser le fichier :
-
-```bash
-chmod 600 /etc/ansible/kerberos/ansible.keytab
-```
-
-#### 5. Tester le keytab
-
-Supprimer les anciens tickets :
-
-```bash
-kdestroy
-```
-
-Obtenir un nouveau ticket sans mot de passe :
-
-```bash
-kinit -k -t /etc/ansible/kerberos/ansible.keytab ansible@DOMAINE.LOCAL
-```
-
-Vérifier :
-
-```bash
-klist
-```
-
-Un TGT doit apparaître sans saisie de mot de passe.
-
-#### 6. Automatiser l'obtention du ticket
-
-Créer `/etc/ansible/kerberos/kinit_ansible.sh` :
+Fichier : `/etc/ansible/kerberos/kinit_ansible.sh`
 
 ```bash
 #!/bin/bash
 set -e
 
-export KRB5CCNAME="FILE:/tmp/krb5cc_ansible_$(id -u)"
+# Supprime l'ancien ticket Kerberos si présent
+kdestroy 2>/dev/null || true
 
-kinit -k -t /etc/ansible/kerberos/ansible.keytab ansible@DOMAINE.LOCAL
+# Génère un nouveau ticket avec le keytab
+kinit -k -t /etc/ansible/kerberos/ansible.keytab ansible@SPISERVICES.FR
 ```
 
-Rendre le script exécutable :
-
-```bash
-chmod 700 /etc/ansible/kerberos/kinit_ansible.sh
-```
-
-Exécuter :
+#### 2. Générer un ticket Kerberos
 
 ```bash
 /etc/ansible/kerberos/kinit_ansible.sh
 ```
 
-Vérifier le cache :
+Le script supprime l'ancien ticket et en génère un nouveau, sans demander de mot de passe.
+
+#### 3. Vérifier le ticket
 
 ```bash
-KRB5CCNAME="FILE:/tmp/krb5cc_ansible_$(id -u)" klist
+klist
 ```
 
-#### 7. Utiliser le ticket avec Ansible
+Permet de vérifier le compte utilisé et la date d'expiration du ticket.
 
-Configurer l'inventaire Windows :
-
-```ini
-ansible_connection=winrm
-ansible_port=5985
-ansible_winrm_transport=kerberos
-ansible_winrm_kinit_mode=manual
-ansible_user=ansible@DOMAINE.LOCAL
-```
-
-Lancer un playbook avec le cache dédié :
+#### 4. Exécuter un playbook Windows
 
 ```bash
-KRB5CCNAME="FILE:/tmp/krb5cc_ansible_$(id -u)" ansible-playbook -i inventory.ini playbook.yml
+ansible-playbook -i /etc/ansible/inventory.ini \
+  /etc/ansible/playbooks/Windows/test_windows.yml \
+  -l test-ansible-winserv.spiservices.fr
 ```
 
-Le mode `manual` indique à Ansible d'utiliser les tickets déjà présents dans le cache.
+Ansible utilise automatiquement le ticket Kerberos du cache par défaut.
 
-#### 8. Sécurité et maintenance
+#### 5. Supprimer le ticket (facultatif)
 
-- Ne jamais publier un fichier `.keytab` sur GitHub.
-- Permissions du keytab : `600`.
-- Le keytab contient une clé secrète utilisable pour s'authentifier : le protéger comme un mot de passe.
-- Si le mot de passe AD change, régénérer le keytab.
-- Pour les tâches planifiées, obtenir un nouveau TGT avant chaque playbook.
-- En production, utiliser un cache privé et supprimer les tickets après exécution.
+```bash
+kdestroy
+```
+
+Supprime le ticket Kerberos après utilisation.
+
+---
+
+##### À retenir
+
+- `kinit` : génère un ticket Kerberos.
+- `klist` : affiche les tickets et leur validité.
+- `kdestroy` : supprime les tickets.
+- **Keytab** : permet l'authentification sans saisir de mot de passe.
+- **Durée de validité** : 4 heures dans la configuration testée.
+
+**Utilisation quotidienne :**
+
+```bash
+# Générer le ticket
+/etc/ansible/kerberos/kinit_ansible.sh
+
+# Lancer le playbook
+ansible-playbook -i /etc/ansible/inventory.ini \
+  /etc/ansible/playbooks/Windows/test_windows.yml
+```
+
+**Prérequis :** le terminal doit utiliser le cache Kerberos par défaut. Le keytab doit rester protégé (permissions `600`) et ne jamais être publié sur GitHub.
 
 **Résultat :** Ansible peut s'authentifier sur Windows via Kerberos AES256 sans saisie de mot de passe, grâce au keytab.
 
