@@ -14,18 +14,19 @@ Ansible fonctionne selon une architecture sans agent : aucun agent Ansible spéc
 
 ### 1) Prérequis
 
-**Machines sur le même réseau**  
+**Les machines doivent pouvoir communiquer entre elles (même réseau ou routage fonctionnel entre les réseaux et règles de FW adaptées)**  
 
 
 #### Côté serveur
 ***Machine Linux (Debian), GUI inutile***
 * `apt install ansible` : Installer les paquets Ansible  
 * `cd /etc`, `mkdir ansible`  
-* `apt install openssh-client`, `systemctl daemon-reload`, `systemctl enable ssh`, `systemctl start ssh`, `systemctl status ssh` : install et lancement du service SSH client.  
+* `apt install openssh-client `: installation du client SSH permettant au serveur Ansible d'établir des connexions SSH vers les machines distantes.  
 * `sudo apt install sshpass -y` : Outil qui permet de fournir un mot de passe SSH automatiquement dans un script. (Par défaut, Ansible se connecte aux serveurs en SSH avec des clés SSH (méthode recommandée). Mais si les machines distantes utilisent un mot de passe SSH, Ansible ne peut pas l’envoyer automatiquement sans outil supplémentaire.
 ➡️ sshpass permet à Ansible d’envoyer le mot de passe automatiquement.)  
 * Générer une paire de clées asymétriques, par exemple pour le compte "admin-ansible" avec ED25519 :  
-`ssh-keygen -t ed25519 -C "admin-ansible"`
+`ssh-keygen -t ed25519 -C "admin-ansible"`  
+`ansible-galaxy collection install ansible.posix` : installation de la collection Ansible POSIX, nécessaire notamment pour utiliser le module ansible.posix.authorized_key permettant de déployer les clés publiques SSH sur les machines distantes.
 
 **Machine Cliente :**  
 * `apt install openssh-server`, `systemctl daemon-reload`, `systemctl start sshd`, `systemctl status sshd` : install serveur SSH, lancement...  
@@ -89,6 +90,7 @@ SERVERS=(
 for SERVER in "${SERVERS[@]}"; do
     echo "=== $SERVER ==="
     ssh-keyscan -H "$SERVER" >> ~/.ssh/known_hosts
+done
 ```
 
 
@@ -283,7 +285,7 @@ ansible_connection=winrm
 ansible_port=5985
 ansible_winrm_transport=kerberos
 ansible_winrm_kinit_mode=manual
-ansible_user=ansible@SPISERVICES.FR
+ansible_user=ansible@nico.local
 
 
 ```
@@ -319,7 +321,7 @@ Le retour est un succès : Ping/Pong
 
 ![alt text](<Images/Capture d'écran 2026-11-27 171026.png>)
 
-Le `ansible_winrm_kinit_mode=manual` permet dans un premier temps de connecter le compte en générant manuellement notre ticket Kerkeros avec `kinit ansible@SPISERVICES.FR`, puis de voir l'obtention du ticket avec `klist`.  
+Le `ansible_winrm_kinit_mode=manual` permet dans un premier temps de connecter le compte en générant manuellement notre ticket Kerkeros avec `kinit ansible@nico.local`, puis de voir l'obtention du ticket avec `klist`.  
 
 
 
@@ -355,7 +357,7 @@ set -e
 kdestroy 2>/dev/null || true
 
 # Génère un nouveau ticket avec le keytab
-kinit -k -t /etc/ansible/kerberos/ansible.keytab ansible@SPISERVICES.FR
+kinit -k -t /etc/ansible/kerberos/ansible.keytab ansible@nico.local
 ```
 
 #### 2. Générer un ticket Kerberos
