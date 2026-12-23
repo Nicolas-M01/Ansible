@@ -326,6 +326,7 @@ Cela permet de pouvoir modifier ou ajouter à l'avenir des users sans modifier l
 
 ### 4) GPO ajout du groupe de sécu dans les admins locaux de tous les serveurs à contrôler
 
+⚠️ Cette GPO concerne uniquement les serveurs membres du domaine. Les contrôleurs de domaine ne disposent pas de groupes locaux indépendants et nécessitent une gestion spécifique des droits d'administration.  
 Créer une GPO pour ajouter notre groupe de sécurité au groupe des administrateurs locaux sur les server Windows à administrer.  
 
 Ici, la GPO à appliquer à l'OU des serveurs à intégrer (Ici j'ai filtré avec un ciblage sur une seule machine de l'OU pour faire mon test) :  
@@ -368,7 +369,17 @@ Une fois la GPO appliquée à l'OU de la machine, retester un ping ansible. Norm
 
 L'ajout du compte dans le groupe AD "Protected Users" permet de bloquer NTLM et forcer Kerberos, mais il va falloir automatiser et sécuriser tout ça...  
 
+**Génération du fichier keytab** : Depuis un contrôleur de domaine, ouvrir PowerShell en administrateur :  
+```powershell
+ktpass /out C:\Temp\ansible.keytab /princ ansible@NICO.LOCAL /mapuser NICO\ansible /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass *
+```
+Le mot de passe du compte sera demandé.  
 
+Transférer ensuite le fichier de manière sécurisée sur le serveur Ansible dans /etc/ansible/kerberos/, puis protéger son accès :  
+```bash
+sudo chown admin-ansible:admin-ansible /etc/ansible/kerberos/ansible.keytab
+sudo chmod 600 /etc/ansible/kerberos/ansible.keytab
+```
 
 #### 1. Script de génération du ticket Kerberos
 
