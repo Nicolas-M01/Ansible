@@ -93,6 +93,7 @@ for SERVER in "${SERVERS[@]}"; do
 done
 ```
 
+La commande `ssh-keyscan` permet de récupérer les clés publiques SSH des serveurs distants.  
 
 ### 5) Test de la communication Ansible (Ping ansible)
 
@@ -260,7 +261,31 @@ Ici nous mettons en place un environnement WinRM pour gérer les serveurs Window
 
 Sur les WIndows server, WinRM est installé et activé par défaut : port 5985 ouvert, ce qui permet de communiquer avec ansible dans notre cas.  
 
-### 1) Préparation du inventory.ini
+
+### 1) Prérequis
+#### 1- Installation des dépendances WinRM et Kerberos.  
+Ces dépendances sont nécessaires à WinRM et Kerberos.  
+`sudo apt install krb5-user python3-winrm python3-gssapi python3-requests-kerberos`  
+
+#### 2- Installation des dépendances WinRM et Kerberos.  
+Et la collection Ansible Windows :  
+`ansible-galaxy collection install ansible.windows`  
+(Si Ansible fonctionne dans un venv Python, installer également les dépendances Python dans celui-ci).  
+
+#### 3- Configuration du fichier /etc/krb5.conf.  
+`sudo nano /etc/krb5.conf`  
+```INI
+[libdefaults]
+    default_realm = NICO.LOCAL
+    dns_lookup_realm = false
+    dns_lookup_kdc = true
+
+[domain_realm]
+    .nico.local = NICO.LOCAL
+    nico.local = NICO.LOCAL
+```
+
+### 2) Préparation du inventory.ini
 Il est nécessaire de préparer les groupes et les variables comme pour la partie linux, dans `inventory.ini`.  
 
 ```ini
@@ -290,7 +315,7 @@ ansible_user=ansible@nico.local
 
 ```
 
-### 2) Utilisateur "ansible" dédié et groupe de sécurité
+### 3) Utilisateur "ansible" dédié et groupe de sécurité
 
 Création d'un utilisateur dédié "ansible" dans l'AD juste membre du domaine.  
 
@@ -299,7 +324,7 @@ Cela permet de pouvoir modifier ou ajouter à l'avenir des users sans modifier l
 
 
 
-### 3) GPO ajout du groupe de sécu dans les admins locaux de tous les serveurs à contrôler
+### 4) GPO ajout du groupe de sécu dans les admins locaux de tous les serveurs à contrôler
 
 Créer une GPO pour ajouter notre groupe de sécurité au groupe des administrateurs locaux sur les server Windows à administrer.  
 
@@ -310,7 +335,7 @@ Ici, la GPO à appliquer à l'OU des serveurs à intégrer (Ici j'ai filtré ave
 Cette GPO va ajouter le groupe de sécurité "GG_Ansible_Admins" aux groupes des admin locaux des servers de l'OU (si pas de ciblage par nom DNS).  
 
 
-### 4) Test de conectivité du compte de service en Kerberos
+### 5) Test de conectivité du compte de service en Kerberos
 
 
 Générer un ticket TGT :  
@@ -325,7 +350,7 @@ Le `ansible_winrm_kinit_mode=manual` permet dans un premier temps de connecter l
 
 
 
-### 5) GPO de restictions sur le compte de service "ansible"
+### 6) GPO de restictions sur le compte de service "ansible"
 
 L'objectif est que le compte ansible :  
 
@@ -339,7 +364,7 @@ L'objectif est que le compte ansible :
 Une fois la GPO appliquée à l'OU de la machine, retester un ping ansible. Normalement ça doit toujours être en vert !  
 
 
-### 6) Sécurisation et automatisation du compte "ansible" avec **keytab**
+### 7) Sécurisation et automatisation du compte "ansible" avec **keytab**
 
 L'ajout du compte dans le groupe AD "Protected Users" permet de bloquer NTLM et forcer Kerberos, mais il va falloir automatiser et sécuriser tout ça...  
 
