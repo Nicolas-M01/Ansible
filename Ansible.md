@@ -456,11 +456,31 @@ ansible-playbook -i /etc/ansible/inventory.ini \
 **Résultat :** Ansible peut s'authentifier sur Windows via Kerberos AES256 sans saisie de mot de passe, grâce au keytab.
 
 
+Exemple de playbook Windows à tester sans risque et qui permet de voir si Ansible peut exécuter du code powershell à distance de manière automatisé :  
+
+```YAML
+---
+- name: Test administration Windows
+  hosts: srv_windows
+  gather_facts: false
+
+  tasks:
+    - name: Recuperer le nom du serveur et utilisateur
+      ansible.windows.win_powershell:
+        script: |
+          hostname
+          whoami
+      register: resultat
+      changed_when: false
+
+    - name: Afficher le resultat
+      ansible.builtin.debug:
+        var: resultat.output
+```
 
 
-
-
-
+---
+## 😸😸😸
 
 
 
